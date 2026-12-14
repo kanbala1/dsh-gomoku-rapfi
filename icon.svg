@@ -1,0 +1,21 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gomoku-mark" x1="7" y1="29" x2="29" y2="7" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#63B5F5" />
+      <stop offset="1" stop-color="#426EE0" />
+    </linearGradient>
+  </defs>
+  <g stroke="#78A8E8" stroke-opacity="0.44" stroke-width="1.05" stroke-linecap="round">
+    <path d="M6.8 6.8H29.2M6.8 12.4H29.2M6.8 18H29.2M6.8 23.6H29.2M6.8 29.2H29.2" />
+    <path d="M6.8 6.8V29.2M12.4 6.8V29.2M18 6.8V29.2M23.6 6.8V29.2M29.2 6.8V29.2" />
+  </g>
+  <g fill="url(#gomoku-mark)">
+    <circle cx="6.8" cy="29.2" r="2.55" />
+    <circle cx="18" cy="18" r="2.55" />
+    <circle cx="29.2" cy="6.8" r="2.55" />
+  </g>
+  <g fill="none" stroke="url(#gomoku-mark)" stroke-width="1.75">
+    <circle cx="12.4" cy="23.6" r="2.3" />
+    <circle cx="23.6" cy="12.4" r="2.3" />
+  </g>
+</svg>
