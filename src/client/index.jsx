@@ -1,11 +1,11 @@
 /** Client half: register the right-sidebar Gomoku tab and keep its session games alive. */
 import { zh, en } from './locales.js';
-import { createGameHub, storageKey, autoOpenStorageKey } from './store.js';
+import { createGameHub, autoOpenStorageKey } from './store.js';
 import { GomokuBoard, GomokuTitle, GomokuGlyph } from './view.jsx';
 
 export { GomokuBoard, GomokuTitle, GomokuGlyph };
 
-export const PACKAGE_NAME = 'dsh-gomoku-rapfi';
+export const PACKAGE_NAME = '@dsh-local/view-e6f9a8ea-267b-46e7-a095-b67eb5a16f02';
 export const KIND = 'gomoku-e6f9a8ea-267b-46e7-a095-b67eb5a16f02';
 const NS = 'gomokuE6f9a8ea';
 const AUTO_OPEN_RETRY_MS = 50;
@@ -38,8 +38,10 @@ export function apply(ctx) {
     ));
     const shouldAutoOpen = sessionId => {
       try {
-        if (globalThis.localStorage.getItem(storageKey(sessionId)) !== null) return true;
-        if (globalThis.localStorage.getItem(autoOpenStorageKey(sessionId)) === '1') return true;
+        // Once a conversation has been offered the automatic board, never do it
+        // again after the user closes that tab or restarts DSH. An open tab is
+        // restored by sidebar-right's own persistent layout instead.
+        if (globalThis.localStorage.getItem(autoOpenStorageKey(sessionId)) === '1') return false;
       } catch {
         // Storage unavailable: fall through to the blank-session check.
       }
@@ -72,16 +74,12 @@ export function apply(ctx) {
       if (!active) return;
       const sessionId = ctx.sidebarRight.mounted.getSnapshot();
       if (sessionId === undefined || handledSessions.has(sessionId)) return;
-      if (!shouldAutoOpen(sessionId)) {
-        // Old conversations without a saved game must not inherit the board.
+      if (hasGameTab(sessionId)) {
         handledSessions.add(sessionId);
         clearRetry();
-        for (const tab of [...ctx.sidebarRight.openTabs.getSnapshot()].reverse()) {
-          if (tab.sessionId === sessionId && tab.kind === KIND) ctx.sidebarRight.closeIn(tab.sessionId, tab.tabId);
-        }
         return;
       }
-      if (hasGameTab(sessionId)) {
+      if (!shouldAutoOpen(sessionId)) {
         handledSessions.add(sessionId);
         clearRetry();
         return;
