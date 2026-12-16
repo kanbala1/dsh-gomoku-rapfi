@@ -1,6 +1,6 @@
 /** Client half: register the right-sidebar Gomoku tab and keep its session games alive. */
 import { zh, en } from './locales.js';
-import { createGameHub, autoOpenStorageKey } from './store.js';
+import { createGameHub } from './store.js';
 import { GomokuBoard, GomokuTitle, GomokuGlyph } from './view.jsx';
 
 export { GomokuBoard, GomokuTitle, GomokuGlyph };
@@ -8,106 +8,28 @@ export { GomokuBoard, GomokuTitle, GomokuGlyph };
 export const PACKAGE_NAME = '@dsh-local/view-e6f9a8ea-267b-46e7-a095-b67eb5a16f02';
 export const KIND = 'gomoku-e6f9a8ea-267b-46e7-a095-b67eb5a16f02';
 const NS = 'gomokuE6f9a8ea';
-const AUTO_OPEN_RETRY_MS = 50;
-const AUTO_OPEN_MAX_ATTEMPTS = 200;
 
 export const inject = ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'connection'];
 
 /**
- * One effect owns the complete contribution: dictionaries, tab type, title/body
- * registrations, auto-open subscription, live game stores, and teardown.
+ * The plugin never opens a tab by itself: the user chooses 五子棋 from the
+ * right-sidebar guide, or DSH restores a tab that is already in its layout.
+ * The effect owns dictionaries, tab/body/title registrations, Rapfi heartbeat
+ * re-registration and teardown.
  */
 export function apply(ctx) {
   ctx.effect(() => {
     let active = true;
     const hub = createGameHub(ctx.connection);
     const disposers = [];
-    let retryTimer = null;
-    let attempts = 0;
-    const handledSessions = new Set();
 
-    const clearRetry = () => {
-      if (retryTimer !== null) {
-        clearTimeout(retryTimer);
-        retryTimer = null;
-      }
-    };
-
-    const hasGameTab = sessionId => ctx.sidebarRight.openTabs.getSnapshot().some(tab => (
-      tab.sessionId === sessionId && tab.kind === KIND
-    ));
-    const shouldAutoOpen = sessionId => {
-      try {
-        // Once a conversation has been offered the automatic board, never do it
-        // again after the user closes that tab or restarts DSH. An open tab is
-        // restored by sidebar-right's own persistent layout instead.
-        if (globalThis.localStorage.getItem(autoOpenStorageKey(sessionId)) === '1') return false;
-      } catch {
-        // Storage unavailable: fall through to the blank-session check.
-      }
-      try {
-        const session = ctx.get('sessions')?.binding(sessionId)?.session;
-        return session?.getSnapshot?.()?.blank === true;
-      } catch {
-        return false;
-      }
-    };
     const wakeMountedBook = () => {
       if (!active) return;
       const sessionId = ctx.sidebarRight.mounted.getSnapshot();
       if (sessionId !== undefined) hub.get(sessionId).startBookHeartbeat();
     };
 
-    const scheduleRetry = () => {
-      if (!active || retryTimer !== null) return;
-      if (attempts >= AUTO_OPEN_MAX_ATTEMPTS) {
-        console.error('[gomoku] the right sidebar was not ready to open the board tab');
-        return;
-      }
-      retryTimer = setTimeout(() => {
-        retryTimer = null;
-        attemptAutoOpen();
-      }, AUTO_OPEN_RETRY_MS);
-    };
-
-    const attemptAutoOpen = () => {
-      if (!active) return;
-      const sessionId = ctx.sidebarRight.mounted.getSnapshot();
-      if (sessionId === undefined || handledSessions.has(sessionId)) return;
-      if (hasGameTab(sessionId)) {
-        handledSessions.add(sessionId);
-        clearRetry();
-        return;
-      }
-      if (!shouldAutoOpen(sessionId)) {
-        handledSessions.add(sessionId);
-        clearRetry();
-        return;
-      }
-      handledSessions.add(sessionId);
-      try {
-        ctx.sidebarRight.openTab(KIND);
-        try {
-          globalThis.localStorage.setItem(autoOpenStorageKey(sessionId), '1');
-        } catch {
-          // The in-memory handled set still prevents repeat opens for this runtime.
-        }
-        attempts = 0;
-        clearRetry();
-      } catch (error) {
-        // `mounted` announces a Session before its seat has adopted the layout store.
-        handledSessions.delete(sessionId);
-        attempts += 1;
-        if (attempts >= AUTO_OPEN_MAX_ATTEMPTS) {
-          console.error('[gomoku] the right sidebar was not ready to open the board tab', error);
-          return;
-        }
-        scheduleRetry();
-      }
-    };
-
     let stopMounted = () => {};
-    let stopInventory = () => {};
     try {
       disposers.push(ctx.locale.register(NS, { zh, en }));
       const t = ctx.locale.bind(NS);
@@ -147,22 +69,11 @@ export function apply(ctx) {
         }
       }));
 
-      stopMounted = ctx.sidebarRight.mounted.subscribe(() => {
-        attempts = 0;
-        clearRetry();
-        attemptAutoOpen();
-        wakeMountedBook();
-      });
-      stopInventory = ctx.sidebarRight.openTabs.subscribe(() => {
-        if (active) attemptAutoOpen();
-      });
-      attemptAutoOpen();
+      stopMounted = ctx.sidebarRight.mounted.subscribe(wakeMountedBook);
       wakeMountedBook();
     } catch (error) {
       active = false;
       stopMounted();
-      stopInventory();
-      clearRetry();
       hub.dispose();
       for (const dispose of disposers.reverse()) {
         try {
@@ -176,11 +87,8 @@ export function apply(ctx) {
     }
 
     return async () => {
-      // Stop producing opens first, then cancel only this plugin's work and tabs.
       active = false;
       stopMounted();
-      stopInventory();
-      clearRetry();
       hub.dispose();
       for (const tab of [...ctx.sidebarRight.openTabs.getSnapshot()].reverse()) {
         if (tab.kind === KIND) ctx.sidebarRight.closeIn(tab.sessionId, tab.tabId);
@@ -193,5 +101,5 @@ export function apply(ctx) {
         }
       }
     };
-  }, 'gomoku: right-sidebar board, titles, auto-open and teardown');
+  }, 'gomoku: right-sidebar board, titles, heartbeat and teardown');
 }

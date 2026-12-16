@@ -281,9 +281,6 @@ var __dshGomokuBundle = (() => {
   function levelStorageKey(sessionId) {
     return `${STORAGE_PREFIX}level.${sessionId}`;
   }
-  function autoOpenStorageKey(sessionId) {
-    return `${STORAGE_PREFIX}auto.${sessionId}`;
-  }
   function freshState(humanColor = "black") {
     return {
       board: createEmptyBoard(),
@@ -1645,88 +1642,18 @@ var __dshGomokuBundle = (() => {
   var PACKAGE_NAME = "@dsh-local/view-e6f9a8ea-267b-46e7-a095-b67eb5a16f02";
   var KIND = "gomoku-e6f9a8ea-267b-46e7-a095-b67eb5a16f02";
   var NS = "gomokuE6f9a8ea";
-  var AUTO_OPEN_RETRY_MS = 50;
-  var AUTO_OPEN_MAX_ATTEMPTS = 200;
   var inject = ["slots", "locale", "sidebarRight", "sidebarRightTabs", "connection"];
   function apply(ctx) {
     ctx.effect(() => {
       let active = true;
       const hub = createGameHub(ctx.connection);
       const disposers = [];
-      let retryTimer = null;
-      let attempts = 0;
-      const handledSessions = /* @__PURE__ */ new Set();
-      const clearRetry = () => {
-        if (retryTimer !== null) {
-          clearTimeout(retryTimer);
-          retryTimer = null;
-        }
-      };
-      const hasGameTab = (sessionId) => ctx.sidebarRight.openTabs.getSnapshot().some((tab) => tab.sessionId === sessionId && tab.kind === KIND);
-      const shouldAutoOpen = (sessionId) => {
-        try {
-          if (globalThis.localStorage.getItem(autoOpenStorageKey(sessionId)) === "1") return false;
-        } catch {
-        }
-        try {
-          const session = ctx.get("sessions")?.binding(sessionId)?.session;
-          return session?.getSnapshot?.()?.blank === true;
-        } catch {
-          return false;
-        }
-      };
       const wakeMountedBook = () => {
         if (!active) return;
         const sessionId = ctx.sidebarRight.mounted.getSnapshot();
         if (sessionId !== void 0) hub.get(sessionId).startBookHeartbeat();
       };
-      const scheduleRetry = () => {
-        if (!active || retryTimer !== null) return;
-        if (attempts >= AUTO_OPEN_MAX_ATTEMPTS) {
-          console.error("[gomoku] the right sidebar was not ready to open the board tab");
-          return;
-        }
-        retryTimer = setTimeout(() => {
-          retryTimer = null;
-          attemptAutoOpen();
-        }, AUTO_OPEN_RETRY_MS);
-      };
-      const attemptAutoOpen = () => {
-        if (!active) return;
-        const sessionId = ctx.sidebarRight.mounted.getSnapshot();
-        if (sessionId === void 0 || handledSessions.has(sessionId)) return;
-        if (hasGameTab(sessionId)) {
-          handledSessions.add(sessionId);
-          clearRetry();
-          return;
-        }
-        if (!shouldAutoOpen(sessionId)) {
-          handledSessions.add(sessionId);
-          clearRetry();
-          return;
-        }
-        handledSessions.add(sessionId);
-        try {
-          ctx.sidebarRight.openTab(KIND);
-          try {
-            globalThis.localStorage.setItem(autoOpenStorageKey(sessionId), "1");
-          } catch {
-          }
-          attempts = 0;
-          clearRetry();
-        } catch (error) {
-          handledSessions.delete(sessionId);
-          attempts += 1;
-          if (attempts >= AUTO_OPEN_MAX_ATTEMPTS) {
-            console.error("[gomoku] the right sidebar was not ready to open the board tab", error);
-            return;
-          }
-          scheduleRetry();
-        }
-      };
       let stopMounted = () => {
-      };
-      let stopInventory = () => {
       };
       try {
         disposers.push(ctx.locale.register(NS, { zh, en }));
@@ -1764,22 +1691,11 @@ var __dshGomokuBundle = (() => {
             throw new Error("gomoku/close-needs-confirmation");
           }
         }));
-        stopMounted = ctx.sidebarRight.mounted.subscribe(() => {
-          attempts = 0;
-          clearRetry();
-          attemptAutoOpen();
-          wakeMountedBook();
-        });
-        stopInventory = ctx.sidebarRight.openTabs.subscribe(() => {
-          if (active) attemptAutoOpen();
-        });
-        attemptAutoOpen();
+        stopMounted = ctx.sidebarRight.mounted.subscribe(wakeMountedBook);
         wakeMountedBook();
       } catch (error) {
         active = false;
         stopMounted();
-        stopInventory();
-        clearRetry();
         hub.dispose();
         for (const dispose of disposers.reverse()) {
           try {
@@ -1793,8 +1709,6 @@ var __dshGomokuBundle = (() => {
       return async () => {
         active = false;
         stopMounted();
-        stopInventory();
-        clearRetry();
         hub.dispose();
         for (const tab of [...ctx.sidebarRight.openTabs.getSnapshot()].reverse()) {
           if (tab.kind === KIND) ctx.sidebarRight.closeIn(tab.sessionId, tab.tabId);
@@ -1807,7 +1721,7 @@ var __dshGomokuBundle = (() => {
           }
         }
       };
-    }, "gomoku: right-sidebar board, titles, auto-open and teardown");
+    }, "gomoku: right-sidebar board, titles, heartbeat and teardown");
   }
   return __toCommonJS(index_exports);
 })();

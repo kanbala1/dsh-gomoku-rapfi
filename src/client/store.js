@@ -22,11 +22,6 @@ export function levelStorageKey(sessionId) {
   return `${STORAGE_PREFIX}level.${sessionId}`;
 }
 
-/** Marks conversations where Gomoku was auto-opened while they were still brand new. */
-export function autoOpenStorageKey(sessionId) {
-  return `${STORAGE_PREFIX}auto.${sessionId}`;
-}
-
 export function freshState(humanColor = 'black') {
   return {
     board: createEmptyBoard(),

@@ -1,6 +1,6 @@
 {
     "name":  "dsh-gomoku-rapfi",
-    "version":  "1.0.1",
+    "version":  "1.0.2",
     "description":  "Right-sidebar Gomoku against the current session\u0027s model, with a local Rapfi engine as optional opening reference on Windows.",
     "license":  "GPL-3.0-only",
     "type":  "module",
